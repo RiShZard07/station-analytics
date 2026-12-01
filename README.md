@@ -23,7 +23,7 @@ hand-computed examples, not as validated metrology software.
 
 ```
 pip install -r requirements.txt
-python -m pytest -q                              # 61 tests, fully offline, about 5 seconds
+python -m pytest -q                              # 66 tests, fully offline, about 5 seconds
 python -m station_analytics demo --check        # whole pipeline into output/, exits 1 on any failed check
 ```
 
@@ -104,7 +104,9 @@ with `sigma_within = Rbar / d2` over consecutive subgroups of 5 in time order. `
 `Ppk` use the overall sample standard deviation instead.
 
 Control charts: X-bar limits `xbarbar +/- A2 Rbar`, R limits `D4 Rbar` and `D3 Rbar`;
-individuals limits `xbar +/- 2.66 MRbar`, moving range UCL `3.267 MRbar`.
+individuals limits `xbar +/- 2.66 MRbar`, moving range UCL `3.267 MRbar`. The constants
+A2, D3, D4 and d2 are tabulated for subgroup sizes 2 to 10 only; `msa.control_constants()`
+raises a `ValueError` for any other size, and size 1 goes through the I-MR functions.
 
 EWMA: `z_i = lambda x_i + (1 - lambda) z_{i-1}` with `z_0 = mu0`, limits
 `mu0 +/- L sigma sqrt(lambda / (2 - lambda) (1 - (1 - lambda)^(2i)))`, defaults lambda 0.2, L 3.

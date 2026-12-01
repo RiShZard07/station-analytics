@@ -60,6 +60,28 @@ def test_control_chart_constants(n, a2, d3, d4):
     assert msa.CONTROL_CONSTANTS[n][:3] == (a2, d3, d4)
 
 
+@pytest.mark.parametrize("size", [0, 1, 11])
+def test_xbar_r_rejects_subgroup_size_outside_constants_table(size):
+    # The Shewhart constants are tabulated for n = 2..10 only, so a bare lookup used to raise KeyError.
+    with pytest.raises(ValueError, match="between 2 and 10") as info:
+        msa.xbar_r_chart(np.arange(40.0), subgroup_size=size)
+    assert f"got {size}" in str(info.value) and "I-MR" in str(info.value)
+
+
+def test_sigma_within_rejects_unsupported_size_but_accepts_size_one():
+    with pytest.raises(ValueError, match="subgroup_size"):
+        msa.sigma_within(np.arange(40.0), subgroup_size=11)
+    # Size 1 is the individuals estimate MRbar / d2(2): consecutive differences of 2 give 2 / 1.128.
+    assert msa.sigma_within(np.array([1.0, 3.0, 1.0, 3.0, 1.0]), subgroup_size=1) == pytest.approx(2 / 1.128)
+
+
+def test_subgroups_need_two_complete_groups():
+    # Nine values make one complete subgroup of 5 plus four leftovers, which is not enough for Rbar.
+    with pytest.raises(ValueError, match="two complete subgroups of 5, got 9 values"):
+        msa.capability(np.arange(9.0), lsl=0, usl=10, subgroup_size=5)
+    assert msa.capability(np.arange(10.0), lsl=0, usl=10, subgroup_size=5).n == 10
+
+
 def test_xbar_r_limits():
     chart = msa.xbar_r_chart(np.tile([0, 1, 2, 3, 4], 10), subgroup_size=5)
     assert chart.xbar_cl == 2.0 and chart.r_cl == 4.0

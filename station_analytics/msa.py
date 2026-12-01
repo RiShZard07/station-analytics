@@ -99,10 +99,25 @@ def gauge_rr(df: pd.DataFrame, part_col: str = "unit_id", operator_col: str = "o
                    max(0.0, (ms_po - ms_e) / r), max(0.0, (ms_p - ms_po) / (k * r)))
 
 
+def control_constants(subgroup_size: int) -> tuple[float, float, float, float]:
+    """Look up (A2, D3, D4, d2) for a subgroup size, with a readable error outside the table.
+
+    The constants are tabulated for subgroup sizes 2 to 10 only. Larger subgroups should use
+    an S chart (sigma from the subgroup standard deviations, constants A3, B3, B4, c4), which
+    this module does not implement. Size 1 is handled by the I-MR functions, not here.
+    """
+    try:
+        return CONTROL_CONSTANTS[subgroup_size]
+    except KeyError:
+        sizes = f"{min(CONTROL_CONSTANTS)} and {max(CONTROL_CONSTANTS)}"
+        raise ValueError(f"subgroup_size must be between {sizes} for an X-bar/R chart, got {subgroup_size!r}; "
+                         "use subgroup_size=1 for an individuals (I-MR) estimate") from None
+
+
 def _subgroups(values: np.ndarray, size: int) -> np.ndarray:
     full = len(values) // size * size
     if full < 2 * size:
-        raise ValueError("need at least two complete subgroups")
+        raise ValueError(f"need at least two complete subgroups of {size}, got {len(values)} values")
     return values[:full].reshape(-1, size)
 
 
@@ -110,8 +125,9 @@ def sigma_within(values: np.ndarray, subgroup_size: int = 5) -> float:
     """Within-subgroup sigma: Rbar/d2 over consecutive subgroups, or MRbar/1.128 for size 1."""
     if subgroup_size == 1:
         return float(np.abs(np.diff(values)).mean() / CONTROL_CONSTANTS[2][3])
+    d2 = control_constants(subgroup_size)[3]
     groups = _subgroups(values, subgroup_size)
-    return float((groups.max(axis=1) - groups.min(axis=1)).mean() / CONTROL_CONSTANTS[subgroup_size][3])
+    return float((groups.max(axis=1) - groups.min(axis=1)).mean() / d2)
 
 
 @dataclass(frozen=True)
@@ -150,8 +166,8 @@ class XbarR:
 
 def xbar_r_chart(values, subgroup_size: int = 5) -> XbarR:
     """Consecutive subgroups. Xbar limits: xbarbar +/- A2 Rbar. R limits: D4 Rbar and D3 Rbar."""
+    a2, d3, d4, _ = control_constants(subgroup_size)
     groups = _subgroups(np.asarray(values, dtype=float), subgroup_size)
-    a2, d3, d4, _ = CONTROL_CONSTANTS[subgroup_size]
     xbar, r = groups.mean(axis=1), groups.max(axis=1) - groups.min(axis=1)
     cl, rbar = float(xbar.mean()), float(r.mean())
     return XbarR(xbar, r, cl, cl + a2 * rbar, cl - a2 * rbar, rbar, d4 * rbar, d3 * rbar)
