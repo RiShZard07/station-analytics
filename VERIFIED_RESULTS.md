@@ -17,7 +17,7 @@ python -m station_analytics demo --check
 ## Test run
 
 ```
-61 passed in 3.89s
+66 passed in 4.02s
 ```
 
 The suite is fully offline. It includes one reduced end-to-end run
@@ -70,6 +70,6 @@ demo --check (synthetic data, injected faults recovered?)
 
 ## Size
 
-1,965 lines of Python across the package (1,533) and tests (432). The warehouse for the
+2,003 lines of Python across the package (1,549) and tests (454). The warehouse for the
 default run is about 38 MB on disk and the report is about 63 KB with four inline SVG
 charts and no external assets.
