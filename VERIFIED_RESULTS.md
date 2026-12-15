@@ -3,7 +3,7 @@
 All numbers below come from synthetic data produced by `station_analytics/generate.py`
 with seed 42. They describe the generator and the pipeline, not any real test line.
 
-Environment used: Linux, Python 3.13, numpy 2.5, pandas 3.0, pytest 9.2. The CI
+Environment used: Linux, Python 3.13, numpy 2.5, pandas 3.0, pytest 9.1. The CI
 workflow pins Python 3.12 with the loose requirement ranges in `requirements.txt`.
 
 ## Commands
@@ -17,7 +17,7 @@ python -m station_analytics demo --check
 ## Test run
 
 ```
-61 passed in 3.89s
+63 passed in 2.95s
 ```
 
 The suite is fully offline. It includes one reduced end-to-end run
@@ -70,6 +70,6 @@ demo --check (synthetic data, injected faults recovered?)
 
 ## Size
 
-1,965 lines of Python across the package (1,533) and tests (432). The warehouse for the
+2,000 lines of Python across the package (1,533) and tests (467). The warehouse for the
 default run is about 38 MB on disk and the report is about 63 KB with four inline SVG
 charts and no external assets.

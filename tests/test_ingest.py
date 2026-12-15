@@ -3,6 +3,7 @@ import json
 import pytest
 
 from conftest import base_row, write_batch
+from station_analytics import ingest as ingest_module
 from station_analytics.ingest import SchemaError, StationNameError, canonical_station, ingest_batch
 
 
@@ -93,6 +94,40 @@ def test_bad_or_unknown_station_quarantines_whole_row(conn, tmp_path):
     result = ingest_batch(conn, write_batch(tmp_path / "b.csv", rows), "B1", "v2")
     assert result.accepted == 4 and result.reasons == {"bad_station": 1, "unknown_station": 1}
     assert {f[0] for f in facts(conn)} == {"STA-07"}
+
+
+def test_bad_timestamp_repeat_or_unit_quarantines_whole_row(conn, tmp_path):
+    # measured_at must match "%Y-%m-%d %H:%M:%S" exactly, so an ISO "T" separator is a bad timestamp.
+    rows = [base_row(measured_at="2026-01-05T09:00:00"), base_row(unit_id="U2", repeat_no="first"),
+            base_row(unit_id="   "), base_row(unit_id="U4")]
+    result = ingest_batch(conn, write_batch(tmp_path / "b.csv", rows), "B1", "v2")
+    assert result.rows_in == 4 and result.accepted == 4
+    assert result.reasons == {"bad_timestamp": 1, "bad_repeat": 1, "missing_unit": 1}
+    assert {f[1] for f in facts(conn)} == {"U4"}
+    # The payload keeps the raw source row, so nothing about the rejected row is lost.
+    by_reason = {reason: json.loads(payload) for reason, _, payload in quarantine(conn)}
+    assert by_reason["bad_timestamp"]["measured_at"] == "2026-01-05T09:00:00"
+    assert by_reason["bad_repeat"]["repeat_no"] == "first"
+    assert by_reason["missing_unit"]["unit_id"] == "   "
+
+
+def test_failed_write_leaves_no_trace_and_next_run_retries(conn, tmp_path, monkeypatch):
+    # _now() is called for the ingest_log row, which is the last statement inside the
+    # transaction, so a failure there happens after the fact and quarantine rows were inserted.
+    def boom() -> str:
+        raise RuntimeError("clock failed")
+
+    path = write_batch(tmp_path / "b.csv", [base_row(), base_row(unit_id="U2", mtf_50=-999)])
+    monkeypatch.setattr(ingest_module, "_now", boom)
+    with pytest.raises(RuntimeError):
+        ingest_batch(conn, path, "B1", "v2")
+    for table in ("fact_measurement", "quarantine", "ingest_log", "dim_unit"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
+
+    monkeypatch.undo()
+    retry = ingest_batch(conn, path, "B1", "v2")
+    assert not retry.skipped and retry.accepted == 7 and retry.quarantined == 1
+    assert conn.execute("SELECT COUNT(*) FROM ingest_log").fetchone()[0] == 1
 
 
 def test_reingest_same_batch_is_noop(conn, tmp_path):

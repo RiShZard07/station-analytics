@@ -78,7 +78,8 @@ code actually implements. Read the referenced function before answering.
    written in one transaction. A batch that is in the log is skipped before its file is
    even read. If the transaction fails part way, nothing is logged and the next run
    repeats the batch. `demo --check` runs the ingest twice and asserts the fact count is
-   unchanged.
+   unchanged, and `tests/test_ingest.py` forces a failure on the last statement of the
+   transaction and checks that no fact, quarantine, unit or log row survives it.
 
 10. **What does the reconciliation test prove, and what does it not prove?**
     (`__main__.run_checks`, `tests/test_pipeline.py`) It proves that `metrics.json`, the
