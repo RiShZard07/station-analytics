@@ -23,7 +23,7 @@ hand-computed examples, not as validated metrology software.
 
 ```
 pip install -r requirements.txt
-python -m pytest -q                              # 61 tests, fully offline, about 5 seconds
+python -m pytest -q                              # 72 tests, fully offline, about 5 seconds
 python -m station_analytics demo --check        # whole pipeline into output/, exits 1 on any failed check
 ```
 
@@ -138,7 +138,10 @@ reference station (STA-12), all on the 30 golden units measured at every station
 
 Twelve stations: STA-01 to STA-05 at contract manufacturer site A, STA-06 to STA-10 at
 site B, STA-11 and STA-12 in the lab, STA-12 being the reference. Each station has one
-instrument listed in `data/instruments.csv`.
+instrument listed in `data/instruments.csv`. The register is checked on load: a missing
+column, a duplicated `instrument_id`, a `last_certified` that is not an ISO date, or an
+`interval_days` that is not a whole number above zero makes `alerts` print one line
+naming the row and exit with status 2 instead of a traceback.
 
 ## Limitations
 
