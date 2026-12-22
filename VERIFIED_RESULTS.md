@@ -17,11 +17,11 @@ python -m station_analytics demo --check
 ## Test run
 
 ```
-61 passed in 3.89s
+72 passed in 4.62s
 ```
 
 The suite is fully offline. It includes one reduced end-to-end run
-(`demo --check --days 30 --rows 40000 --seed 7`) shared by the pipeline tests. The
+(`demo --check --days 30 --rows 40000 --seed 7`) shared by the pipeline and alert tests. The
 regression gate was also run by hand at 30 days with seeds 1 to 8 and at 90 days with
 seeds 1 to 5 and 42; all passed 10 of 10.
 

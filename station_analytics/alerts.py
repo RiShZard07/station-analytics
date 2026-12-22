@@ -18,6 +18,7 @@ import pandas as pd
 from .specs import METRICS
 
 DEFAULT_DUE_WITHIN_DAYS = 30
+REGISTER_COLUMNS = ("instrument_id", "station", "serial", "model", "last_certified", "interval_days", "service_vendor")
 
 
 @dataclass(frozen=True)
@@ -30,9 +31,38 @@ class Alert:
     recommended_action: str
 
 
+def _shown(cell) -> str:
+    """How a register cell is quoted in an error: the raw text, or the word blank."""
+    return "blank" if pd.isna(cell) else repr(cell)
+
+
 def load_instruments(path: Path) -> pd.DataFrame:
-    frame = pd.read_csv(path, dtype={"interval_days": int})
-    frame["last_certified"] = pd.to_datetime(frame["last_certified"]).dt.date
+    """Read the calibration register and reject a broken one with a message that names
+    the problem. The register is hand-edited, so this is the same boundary idea as the
+    ingest schema contract: check once on the way in, then every later step can trust it.
+    Rows are counted from 1 in file order, matching the line numbers a spreadsheet shows
+    below the header row."""
+    frame = pd.read_csv(path, dtype=str)
+    missing = [c for c in REGISTER_COLUMNS if c not in frame.columns]
+    if missing:
+        raise ValueError(f"{path}: register is missing column(s) {', '.join(missing)}; expected {', '.join(REGISTER_COLUMNS)}")
+    dupes = sorted(frame.loc[frame["instrument_id"].duplicated(), "instrument_id"].unique())
+    if dupes:
+        raise ValueError(f"{path}: instrument_id must be unique; duplicated: {', '.join(dupes)}")
+    certified = pd.to_datetime(frame["last_certified"], format="%Y-%m-%d", errors="coerce")
+    bad_dates = frame.loc[certified.isna()]
+    if not bad_dates.empty:
+        r = bad_dates.iloc[0]
+        raise ValueError(f"{path}: row {bad_dates.index[0] + 1} ({r.instrument_id}) has last_certified {_shown(r.last_certified)}; "
+                         f"expected an ISO date like 2025-06-15")
+    interval = pd.to_numeric(frame["interval_days"], errors="coerce")
+    bad_intervals = frame.loc[interval.isna() | (interval != interval.round()) | (interval <= 0)]
+    if not bad_intervals.empty:
+        r = bad_intervals.iloc[0]
+        raise ValueError(f"{path}: row {bad_intervals.index[0] + 1} ({r.instrument_id}) has interval_days {_shown(r.interval_days)}; "
+                         f"expected a whole number of days greater than zero")
+    frame["last_certified"] = certified.dt.date
+    frame["interval_days"] = interval.astype(int)
     return frame
 
 

@@ -176,7 +176,11 @@ def main(argv: list[str] | None = None) -> int:
         m = run_analysis(args.db, args.out)
         print(f"analysis written to {args.out}: {m['fact_rows']:,} fact rows, {len(m['flagged_series'])} flagged series")
     elif args.command == "alerts":
-        a = run_alerts(args.instruments, args.analysis, args.out, args.as_of, args.due_within)
+        try:
+            a = run_alerts(args.instruments, args.analysis, args.out, args.as_of, args.due_within)
+        except ValueError as exc:  # a broken calibration register is a usage error, not a crash
+            print(f"alerts: {exc}", file=sys.stderr)
+            return 2
         print(f"{sum(a['counts'].values())} alerts written to {args.out} (as of {a['as_of']})")
     elif args.command == "report":
         print(f"report written to {build_report(args.analysis, args.alerts, args.out)}")

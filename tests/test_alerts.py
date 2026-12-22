@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from datetime import date
 
 import pandas as pd
@@ -6,6 +8,7 @@ import pytest
 
 from station_analytics.alerts import build_alerts, calibration_status, load_instruments, run_alerts
 from station_analytics.specs import REFERENCE_DATA_DIR
+from conftest import ROOT
 
 AS_OF = date(2026, 4, 4)
 
@@ -35,6 +38,51 @@ def test_build_alerts_severity_kinds_and_actions():
     drift_alert = next(a for a in alerts if a.kind == "drift")
     assert "overdue for calibration" in drift_alert.recommended_action and "day 50" in drift_alert.message
     assert all(a.recommended_action for a in alerts)
+
+
+REGISTER_HEADER = "instrument_id,station,serial,model,last_certified,interval_days,service_vendor"
+
+
+def write_register(tmp_path, *rows: str, header: str = REGISTER_HEADER):
+    path = tmp_path / "instruments.csv"
+    path.write_text("\n".join([header, *rows]) + "\n")
+    return path
+
+
+def test_load_instruments_parses_dates_and_whole_day_intervals(tmp_path):
+    frame = load_instruments(write_register(tmp_path, "INST-01,STA-01,S1,M,2025-06-15,365,v", "INST-02,STA-02,S2,M,2025-04-20,180,v"))
+    assert list(frame["last_certified"]) == [date(2025, 6, 15), date(2025, 4, 20)]
+    assert list(frame["interval_days"]) == [365, 180] and frame["interval_days"].dtype.kind == "i"
+
+
+def test_load_instruments_keeps_extra_columns(tmp_path):
+    path = write_register(tmp_path, "INST-01,STA-01,S1,M,2025-06-15,365,v,moved to bench 3", header=REGISTER_HEADER + ",notes")
+    assert load_instruments(path).loc[0, "notes"] == "moved to bench 3"
+
+
+@pytest.mark.parametrize("rows, header, fragment", [
+    (["INST-01,STA-01,S1,M,2025-06-15,v"], "instrument_id,station,serial,model,last_certified,service_vendor", "missing column(s) interval_days"),
+    (["INST-01,STA-01,S1,M,2025-06-15,365,v", "INST-01,STA-02,S2,M,2025-06-15,365,v"], REGISTER_HEADER, "duplicated: INST-01"),
+    (["INST-01,STA-01,S1,M,2025-06-15,365,v", "INST-02,STA-02,S2,M,2025-13-45,365,v"], REGISTER_HEADER, "row 2 (INST-02) has last_certified '2025-13-45'"),
+    (["INST-01,STA-01,S1,M,,365,v"], REGISTER_HEADER, "row 1 (INST-01) has last_certified blank"),
+    (["INST-01,STA-01,S1,M,2025-06-15,365.5,v"], REGISTER_HEADER, "interval_days '365.5'"),
+    (["INST-01,STA-01,S1,M,2025-06-15,0,v"], REGISTER_HEADER, "interval_days '0'"),
+    (["INST-01,STA-01,S1,M,2025-06-15,one year,v"], REGISTER_HEADER, "interval_days 'one year'"),
+    (["INST-01,STA-01,S1,M,2025-06-15,,v"], REGISTER_HEADER, "interval_days blank"),
+])
+def test_load_instruments_rejects_broken_register(tmp_path, rows, header, fragment):
+    with pytest.raises(ValueError, match=r"instruments\.csv") as info:
+        load_instruments(write_register(tmp_path, *rows, header=header))
+    assert fragment in str(info.value)
+
+
+def test_alerts_command_reports_broken_register_without_traceback(demo_dir, tmp_path):
+    register = write_register(tmp_path, "INST-01,STA-01,S1,M,2025-06-15,0,v")
+    cmd = [sys.executable, "-m", "station_analytics", "alerts", "--analysis", str(demo_dir / "analysis"),
+           "--instruments", str(register), "--out", str(tmp_path / "alerts.json")]
+    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 2 and "Traceback" not in result.stderr
+    assert "row 1 (INST-01) has interval_days '0'" in result.stderr and not (tmp_path / "alerts.json").exists()
 
 
 def test_reference_register_as_of_last_measurement(demo_dir):
